@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Meet Recorder — Microphone access</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f7f8fb;color:#182230;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+    .card{width:min(460px,92vw);background:#fff;border:1px solid #e5e9f0;border-radius:16px;padding:28px}
+    h1{font-size:20px;margin:0 0 8px}
+    p{margin:0 0 14px;color:#536176}
+    button{border:0;border-radius:10px;padding:11px 16px;font:600 14px system-ui;cursor:pointer;background:#315bd6;color:#fff}
+    button:disabled{opacity:.5;cursor:default}
+    .status{margin-top:16px;padding:10px 12px;border-radius:10px;font-size:13px;display:none}
+    .status.show{display:block}
+    .ok{background:#f1fbf5;color:#17734d;border:1px solid #c9ecd9}
+    .warn{background:#fff8e8;color:#79520a;border:1px solid #f3dfb2}
+    .meter{height:8px;border-radius:4px;background:#e9edf3;overflow:hidden;margin-top:12px;display:none}
+    .meter.show{display:block}
+    .meter div{height:100%;width:0;background:#22a06b;transition:width .08s}
+    select{width:100%;margin-top:12px;padding:8px;border-radius:8px;border:1px solid #d5dbe5;font:14px system-ui;display:none}
+    select.show{display:block}
+    ol{margin:8px 0 0 18px;padding:0;color:#536176;font-size:13px}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Allow microphone access</h1>
+    <p>Meet Recorder records your voice through a hidden page, and Chrome can't show a permission prompt there. Grant access once here and it applies to all future recordings.</p>
+    <button id="grantBtn">Allow microphone</button>
+    <select id="deviceSelect" aria-label="Microphone used for recording"></select>
+    <div id="meter" class="meter"><div id="meterBar"></div></div>
+    <div id="status" class="status" role="status"></div>
+  </main>
+  <script type="module" src="permission.js"></script>
+</body>
+</html>

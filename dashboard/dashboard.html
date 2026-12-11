@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Meet Recorder — History</title>
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <header class="topbar">
+    <div><div class="brand">Meet Recorder</div><div class="sub">Your recordings, stored in this browser</div></div>
+    <button id="refreshBtn" class="secondary">Refresh</button>
+  </header>
+  <main>
+    <section class="intro">
+      <div><h1>Recording history</h1><p>Play or download local recordings and their caption transcripts (.txt or Word). Upload selected recordings to Google Drive.</p></div>
+      <div class="storage-note">Local storage uses this Chrome profile. Keep enough disk space available.</div>
+    </section>
+
+    <section class="settings panel">
+      <div><h2>Google Drive connection</h2><p id="driveStatus">Drive upload requires OAuth setup by the extension owner.</p></div>
+      <div class="drive-controls">
+        <input id="folderId" type="text" placeholder="Optional Google Drive folder ID">
+        <button id="saveSettingsBtn" class="secondary">Save folder</button>
+        <button id="connectDriveBtn" class="primary">Connect Drive</button>
+      </div>
+      <small>Only files created by this extension are requested through the Drive <code>drive.file</code> scope.</small>
+    </section>
+
+    <section class="toolbar">
+      <input id="searchInput" type="search" placeholder="Search meeting titles…">
+      <span id="countLabel" class="muted"></span>
+    </section>
+
+    <section id="recordings" class="recordings"></section>
+    <div id="emptyState" class="empty panel" hidden>
+      <div class="empty-icon">◉</div><h2>No recordings yet</h2><p>Start a recording from the extension popup while you are in a Google Meet tab.</p>
+    </div>
+  </main>
+  <script type="module" src="dashboard.js"></script>
+</body>
+</html>

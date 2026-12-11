@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Meet Recorder</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div class="brand"><span class="brand-icon">●</span><div><strong>Meet Recorder</strong><small>Audio + video capture</small></div></div>
+      <span id="statusPill" class="pill">READY</span>
+    </header>
+
+    <section class="timer-card">
+      <div class="eyebrow">RECORDING TIME</div>
+      <div id="timer" class="timer">00:00:00</div>
+      <div id="statusText" class="muted">Open a Google Meet tab to begin.</div>
+    </section>
+
+    <div id="transcriptText" class="transcript-line" role="status">Transcript: captured from Meet captions while recording.</div>
+
+    <div id="notice" class="notice" role="status"></div>
+
+    <section class="controls">
+      <button id="startBtn" class="primary">Start recording</button>
+      <div class="button-row">
+        <button id="pauseBtn" disabled>Pause</button>
+        <button id="resumeBtn" disabled>Resume</button>
+        <button id="stopBtn" class="danger" disabled>Stop</button>
+      </div>
+      <label class="format-row">File format
+        <select id="formatSelect">
+          <option value="mp4">MP4 (plays everywhere)</option>
+          <option value="webm">WebM</option>
+        </select>
+      </label>
+    </section>
+
+    <div class="features">
+      <div><span class="dot green"></span> Meet tab audio + video</div>
+      <div><span class="dot green"></span> Microphone (permission required)</div>
+      <div><span class="dot green"></span> Transcript from Meet captions (.txt / .docx)</div>
+      <div><span class="dot blue"></span> Saved locally in this browser</div>
+    </div>
+
+    <footer>
+      <div class="footer-links">
+        <button id="historyBtn" class="link-button">Open recording history ↗</button>
+        <button id="micBtn" class="link-button">Microphone settings ↗</button>
+      </div>
+      <span>Record only with appropriate consent.</span>
+    </footer>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
