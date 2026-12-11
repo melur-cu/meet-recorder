@@ -18,7 +18,7 @@ async function ensureOffscreenDocument() {
   }
 }
 
-const CAPTIONS_SCRIPT = "content/captions.js";
+const CAPTIONS_SCRIPTS = ["lib/caption-merge.js", "content/captions.js"];
 
 // Tell the Meet tab's caption script about recorder state changes. If the tab
 // was open before the extension was installed or reloaded, inject the script.
@@ -30,7 +30,7 @@ async function notifyMeetTab(state) {
   } catch {
     if (state.status !== "recording") return;
     try {
-      await chrome.scripting.executeScript({ target: { tabId: state.tabId }, files: [CAPTIONS_SCRIPT] });
+      await chrome.scripting.executeScript({ target: { tabId: state.tabId }, files: CAPTIONS_SCRIPTS });
       await chrome.tabs.sendMessage(state.tabId, message);
     } catch (error) {
       console.warn("Could not attach transcript capture to the Meet tab", error);

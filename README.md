@@ -135,3 +135,29 @@ Confirm that the OAuth client type is **Chrome Extension**, its application ID m
 - `dashboard/dashboard.js` assembles chunks for playback/download and uploads to Drive.
 - `content/captions.js` runs in the Meet tab and reads live captions while recording; `background.js` stores each speaker turn in the IndexedDB `transcript` store.
 - `lib/transcript-export.js` builds the `.txt` and `.docx` files (the `.docx` is a minimal Word package, with no external libraries).
+
+## Development and CI/CD
+
+Requires Node.js 20 or newer (no npm dependencies).
+
+```bash
+npm run check   # JavaScript syntax + manifest consistency
+npm test        # unit tests (transcript export, caption merging)
+npm run build   # dist/meet-recorder-<version>.zip
+npm run ci      # all of the above
+```
+
+**CI** (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request, on Node 22 and 24. The built zip is attached to each run as an artifact.
+
+**Release** (`.github/workflows/release.yml`) runs when a version tag is pushed:
+
+1. Bump `version` in both `manifest.json` and `package.json` (for example to `1.0.1`).
+2. Commit, then tag and push: `git tag v1.0.1 && git push origin main v1.0.1`.
+3. The workflow checks the tag matches the manifest, runs the checks and tests, builds the zip and publishes a GitHub Release with the zip attached.
+
+Optional repository secrets (Settings → Secrets and variables → Actions):
+
+| Secret | Purpose |
+| --- | --- |
+| `OAUTH_CLIENT_ID` | Google Drive OAuth client ID, injected into the released manifest |
+| `CWS_EXTENSION_ID`, `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN` | Upload and publish each release to the Chrome Web Store. The store job is skipped when these are not set. |

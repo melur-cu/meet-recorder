@@ -46,6 +46,7 @@
         "https://meet.google.com/*"
       ],
       "js": [
+        "lib/caption-merge.js",
         "content/captions.js"
       ],
       "run_at": "document_idle"

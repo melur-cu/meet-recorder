@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Check, test and build
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Syntax and manifest checks
+        run: npm run check
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build extension zip
+        run: npm run build
+
+      - name: Upload extension zip
+        if: matrix.node == 22
+        uses: actions/upload-artifact@v4
+        with:
+          name: meet-recorder-${{ github.sha }}
+          path: dist/*.zip
+          retention-days: 14
