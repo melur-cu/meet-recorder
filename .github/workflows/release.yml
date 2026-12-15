@@ -51,13 +51,20 @@ jobs:
           name: extension-zip
           path: dist/*.zip
 
-      - name: Create GitHub Release
+      - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.zip \
-            --title "Meet Recorder $GITHUB_REF_NAME" \
-            --generate-notes
+          # Re-pushing an existing tag (e.g. after rewriting history) must not
+          # fail: replace the zip on the existing release instead.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists; replacing its zip."
+            gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.zip \
+              --title "Meet Recorder $GITHUB_REF_NAME" \
+              --generate-notes
+          fi
 
   chrome-web-store:
     name: Upload to Chrome Web Store
