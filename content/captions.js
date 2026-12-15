@@ -39,6 +39,7 @@
     } catch {
       // Extension was reloaded; this copy of the script is orphaned.
       stop(false);
+      stopMuteWatch();
     }
   }
 
@@ -214,8 +215,50 @@
     scanTimer = null;
   }
 
+  // ---- Follow the user's mute in the meeting ---------------------------------
+  // Polls the meeting's own mic button and reports changes; the recorder
+  // silences the microphone while the user is muted (if they chose that).
+  const { micMutedFromElement } = globalThis.MeetRecorderPlatforms;
+  let muteTimer = null;
+  let muteRecordingId = null;
+  let lastMuted;
+
+  function readMeetingMuted() {
+    for (const selector of platform.micButton?.selectors || []) {
+      for (const el of document.querySelectorAll(selector)) {
+        const muted = micMutedFromElement(platform, el);
+        if (muted !== null) return muted;
+      }
+    }
+    return null;
+  }
+
+  function startMuteWatch(id) {
+    if (muteTimer && muteRecordingId === id) return;
+    stopMuteWatch();
+    muteRecordingId = id;
+    lastMuted = undefined;
+    const tick = () => {
+      const muted = readMeetingMuted();
+      if (muted !== lastMuted) {
+        lastMuted = muted;
+        send({ type: "MEETING_MUTE", recordingId: id, muted });
+      }
+    };
+    tick();
+    muteTimer = setInterval(tick, 250);
+  }
+
+  function stopMuteWatch() {
+    clearInterval(muteTimer);
+    muteTimer = null;
+    muteRecordingId = null;
+  }
+
   chrome.runtime.onMessage.addListener(message => {
     if (message?.type !== "RECORDER_STATE") return;
+    if (message.status === "recording" || message.status === "paused") startMuteWatch(message.recordingId);
+    else if (message.status === "saved" || message.status === "error") stopMuteWatch();
     const transcriptOff = message.options?.transcript === false;
     if (message.status === "recording" && !transcriptOff) {
       start(message);

@@ -26,6 +26,7 @@ function sendStatus(status, extra = {}) {
     microphoneIncluded,
     micError,
     options,
+    meetingMuted,
     startedAt,
     pausedAt,
     accumulatedPauseMs,
@@ -67,7 +68,21 @@ function chooseMimeType(format = "mp4", withVideo = true) {
 }
 
 const MIC_GAIN = 1.5; // Boost the mic slightly so the voice sits level with the meeting.
-const DEFAULT_OPTIONS = { mic: true, meetingAudio: true, video: true, transcript: true };
+const DEFAULT_OPTIONS = { mic: true, followMute: true, meetingAudio: true, video: true, transcript: true };
+// Mute state of the user's mic in the meeting itself: true, false or null (unknown).
+let meetingMuted = null;
+
+// Record the mic only when switched on and, if following the meeting's mute,
+// while the user is not muted there. Unknown mute state records (fail open).
+function micShouldRecord() {
+  return Boolean(options.mic && micStream && !(options.followMute && meetingMuted === true));
+}
+
+function updateMicGain() {
+  const on = micShouldRecord();
+  setGain(micGain, on ? MIC_GAIN : 0);
+  if (on) microphoneIncluded = true;
+}
 let options = { ...DEFAULT_OPTIONS };
 let destination = null;
 let tabGain = null;
@@ -99,7 +114,7 @@ async function attachMic() {
       micStream = await navigator.mediaDevices.getUserMedia(constraints(""));
     }
     micGain = audioContext.createGain();
-    micGain.gain.value = options.mic ? MIC_GAIN : 0;
+    micGain.gain.value = 0; // updateMicGain() opens it when appropriate
     audioContext.createMediaStreamSource(micStream).connect(micGain).connect(destination);
     micError = null;
     return true;
@@ -116,8 +131,7 @@ async function applyOptions(next = {}) {
   if (options.mic && !micStream) {
     if (!(await attachMic())) options.mic = false;
   }
-  setGain(micGain, options.mic ? MIC_GAIN : 0);
-  if (options.mic && micStream) microphoneIncluded = true;
+  updateMicGain();
   if (recorder) sendStatus(recorder.state === "paused" ? "paused" : "recording");
 }
 
@@ -127,6 +141,7 @@ async function startRecording(streamId, tabTitle, tabUrl, sourceTabId, micDevice
   }
   options = { ...DEFAULT_OPTIONS, ...startOptions };
   platform = platformId;
+  meetingMuted = null;
   micDeviceIdInUse = micDeviceId;
   const tabSourceConstraint = { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: streamId } };
 
@@ -150,10 +165,8 @@ async function startRecording(streamId, tabTitle, tabUrl, sourceTabId, micDevice
 
   microphoneIncluded = false;
   micError = null;
-  if (options.mic) {
-    microphoneIncluded = await attachMic();
-    if (!microphoneIncluded) options.mic = false;
-  }
+  if (options.mic && !(await attachMic())) options.mic = false;
+  updateMicGain();
 
   const combined = new MediaStream([
     ...(options.video ? tabStream.getVideoTracks() : []),
@@ -276,6 +289,15 @@ function cleanupMedia() {
 }
 
 chrome.runtime.onMessage.addListener((message) => {
+  // Sent by the meeting tab's content script (reaches all extension pages).
+  if (message?.type === "MEETING_MUTE") {
+    if (recorder && message.recordingId === recordingId && message.muted !== meetingMuted) {
+      meetingMuted = message.muted;
+      updateMicGain();
+      sendStatus(recorder.state === "paused" ? "paused" : "recording");
+    }
+    return;
+  }
   if (message?.target !== "offscreen") return;
 
   if (message.type === "START_RECORDING") {

@@ -43,8 +43,9 @@ function render(status, extra = {}) {
 }
 
 // ---- Recording options (switches) ------------------------------------------
-const OPTION_INPUTS = { mic: "optMic", meetingAudio: "optMeetingAudio", video: "optVideo", transcript: "optTranscript" };
-const DEFAULT_OPTIONS = { mic: true, meetingAudio: true, video: true, transcript: true };
+const OPTION_INPUTS = { mic: "optMic", followMute: "optFollowMute", meetingAudio: "optMeetingAudio", video: "optVideo", transcript: "optTranscript" };
+const DEFAULT_OPTIONS = { mic: true, followMute: true, meetingAudio: true, video: true, transcript: true };
+let meetingMuted = null; // user's mute state in the meeting, as last reported
 
 function readOptions() {
   return Object.fromEntries(Object.entries(OPTION_INPUTS).map(([key, id]) => [key, $(id).checked]));
@@ -53,6 +54,31 @@ function readOptions() {
 function showOptions(options) {
   for (const [key, id] of Object.entries(OPTION_INPUTS)) {
     if (typeof options?.[key] === "boolean") $(id).checked = options[key];
+  }
+  renderFollowMute();
+}
+
+// Shows whether the mic is live, based on the meeting's mute button.
+function renderFollowMute() {
+  const live = ["recording", "paused"].includes(currentStatus);
+  const hint = $("followMuteHint");
+  $("optFollowMute").disabled = !$("optMic").checked;
+  hint.className = "";
+  if (!$("optMic").checked) {
+    hint.textContent = "Microphone is off";
+  } else if (!$("optFollowMute").checked) {
+    hint.textContent = live ? "Recording your voice even while muted in the meeting" : "Off: your voice is recorded even while muted in the meeting";
+  } else if (!live) {
+    hint.textContent = "Only record your voice while you're unmuted in the meeting";
+  } else if (meetingMuted === true) {
+    hint.textContent = "You're muted in the meeting: your voice is not being recorded";
+    hint.className = "live-off";
+  } else if (meetingMuted === false) {
+    hint.textContent = "You're unmuted: your voice is being recorded";
+    hint.className = "live-on";
+  } else {
+    hint.textContent = "Can't see the meeting's mute button: recording your voice";
+    hint.className = "live-unknown";
   }
 }
 
@@ -65,7 +91,7 @@ function describeRecording(options) {
   const parts = [];
   if (options.video) parts.push("video");
   if (options.meetingAudio) parts.push("meeting audio");
-  if (options.mic) parts.push("your microphone");
+  if (options.mic && !(options.followMute && meetingMuted === true)) parts.push("your microphone");
   if (!parts.length) return "Recording silence: every source is switched off.";
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
   return `Recording ${list}.`;
@@ -91,6 +117,7 @@ for (const [key, id] of Object.entries(OPTION_INPUTS)) {
     }
     const options = readOptions();
     await chrome.storage.local.set({ recordingOptions: options });
+    renderFollowMute();
     if (live) {
       await sendCommand("SET_OPTIONS", options);
       if (currentStatus === "recording") $("statusText").textContent = describeRecording(options);
@@ -227,6 +254,7 @@ $("historyBtn").addEventListener("click", () => {
 
 function applyRecorderState(message) {
   if (!message?.status) return;
+  if ("meetingMuted" in message) meetingMuted = message.meetingMuted;
   if (message.status === "recording" || message.status === "paused") {
     if (message.options) showOptions(message.options);
     startedAt = message.startedAt || startedAt || Date.now();
@@ -258,6 +286,7 @@ function applyRecorderState(message) {
       : "No microphone could be opened, so your voice is not being recorded. Check “Microphone settings” below.");
   }
   render(message.status, message);
+  renderFollowMute();
 }
 
 let transcriptState = null;

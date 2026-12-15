@@ -10,6 +10,7 @@ A Manifest V3 Chrome extension that records the active **Google Meet** or **Micr
 ## Features
 
 - Start / pause / resume / stop from the extension popup
+- **Match meeting mute** (default on): your microphone is recorded only while you're unmuted in Meet/Teams
 - On/off switches for **Microphone**, **Meeting audio**, **Video** and **Transcript**. Microphone, meeting audio and transcript can be switched during a recording; turning Video off before starting makes an audio-only recording (`.m4a` or `.webm`)
 - Works with Google Meet (`meet.google.com`) and Microsoft Teams in the browser (`teams.microsoft.com`, `teams.cloud.microsoft`, `teams.live.com`). The Teams desktop app can't be recorded
 - Captures the active meeting tab's rendered video and tab audio
@@ -23,7 +24,7 @@ A Manifest V3 Chrome extension that records the active **Google Meet** or **Micr
 ## Important limitations
 
 1. This records what Chrome renders in the selected Meet tab. It does not provide separate original video/audio tracks for each participant.
-2. Your own voice is not part of the Meet tab's audio, so it comes from the microphone. The recorder runs in a hidden offscreen page where Chrome cannot show a permission prompt, so the first time you press Start the extension opens a **Microphone access** tab: click **Allow microphone** there once. You can choose which microphone to use on the same page (popup → *Microphone settings*). The microphone is recorded directly, so **your voice is captured even while you are muted in Meet**: switch **Microphone** off in the popup when you don't want it recorded.
+2. Your own voice is not part of the Meet tab's audio, so it comes from the microphone. The recorder runs in a hidden offscreen page where Chrome cannot show a permission prompt, so the first time you press Start the extension opens a **Microphone access** tab: click **Allow microphone** there once. You can choose which microphone to use on the same page (popup → *Microphone settings*). The microphone is recorded directly by the extension, not through the meeting. With **Match meeting mute** on (the default), the recorder watches the meeting's mic button and silences your microphone while you're muted there; if the button can't be read, it records to be safe and the popup says so.
 3. Recordings are saved as **MP4** by default (choose MP4 or WebM in the popup). MP4 recording needs Chrome 126 or newer; older Chrome versions automatically fall back to WebM. Existing WebM recordings are not converted; use a tool such as VLC or HandBrake if you need them as MP4.
 4. Local recordings are stored in this Chrome profile's IndexedDB. Browser storage can be cleared and has quota limits. Download important recordings as a backup.
 5. Google Drive upload requires the extension owner to configure a Google Cloud OAuth client. The included placeholder client ID will not work until replaced.

@@ -116,6 +116,7 @@ The **RECORD** section of the popup has four on/off switches. Green means on.
 | Switch | What it records | Change during a recording? |
 |---|---|---|
 | **Microphone** | Your own voice | ✅ Yes, instantly |
+| ↳ **Match meeting mute** | When on, your voice is recorded **only while you're unmuted** in Meet/Teams, and silenced while you're muted there | ✅ Yes |
 | **Meeting audio** | Everyone else in the meeting | ✅ Yes, instantly (you still hear them either way) |
 | **Video** | Participants' cameras and shared screens, as shown in your meeting tab | ❌ No, set before you press Start |
 | **Transcript** | Text from Meet's captions | ✅ Yes |
@@ -127,10 +128,14 @@ Common setups:
 | Full meeting recording (default) | On | On | On | On |
 | Audio only (smaller file, e.g. for a podcast or notes) | On | On | **Off** | On |
 | Only the speakers, not you | **Off** | On | On | On |
+| You, but only when you speak in the meeting (default) | On + Match meeting mute | On | On | On |
 
 **Good to know**
 
-- **Muting yourself in Meet or Teams does not stop Meet Recorder from recording your microphone.** Switch **Microphone** off in the popup when you want to speak off the record.
+- **Match meeting mute** (on by default) makes the recording follow your mute button in Meet or Teams: unmute to be recorded, mute to be silent. The popup shows live which one applies: *"You're muted in the meeting: your voice is not being recorded"* or *"You're unmuted: your voice is being recorded"*.
+  - It reacts within about a quarter of a second, so the first syllable after unmuting may be cut slightly.
+  - If the popup says *"Can't see the meeting's mute button"*, Meet Recorder couldn't read the button (e.g. after a Meet or Teams update) and **records your voice** to be safe. Switch **Microphone** off to stop it.
+- With **Match meeting mute** off, your voice is recorded whenever **Microphone** is on, even while you're muted in the meeting.
 - The switches **only control the recording**. They don't change anything in the meeting: your camera and mic there stay as they are.
 - Your choices are remembered for the next recording.
 - You can't start with Microphone, Meeting audio and Video all off, because there would be nothing to record.
@@ -237,7 +242,8 @@ Very long recordings (several GB) may fail to upload. Download them and upload t
 | **"Open a Google Meet or Microsoft Teams meeting tab in Chrome first"** | Click the meeting tab so it's the one you're looking at, then click the Meet Recorder icon. The address must start with `https://meet.google.com/`, `https://teams.microsoft.com/`, `https://teams.cloud.microsoft/` or `https://teams.live.com/`. |
 | **My Teams meeting opened in the Teams app** | The desktop app can't be recorded. Rejoin in Chrome and choose **Continue on this browser**; see [Teams meetings](#teams-meetings). |
 | **A tab opens asking for the microphone when I press Start** | That's the one-time setup in [section 3](#3-first-time-setup-microphone). Allow it, then press **Start recording** again. Or switch **Microphone** off to record without your voice. |
-| **My voice isn't in the recording** | Check the **Microphone** switch is on. Open **Microphone settings ↗**: does the level bar move when you speak? Is the right microphone selected? On a Mac, check **System Settings → Privacy & Security → Microphone → Google Chrome**. |
+| **My voice isn't in the recording** | Check the **Microphone** switch is on, and that you were **unmuted** in the meeting (with **Match meeting mute** on, muted moments are silent). Open **Microphone settings ↗**: does the level bar move when you speak? Is the right microphone selected? On a Mac, check **System Settings → Privacy & Security → Microphone → Google Chrome**. |
+| **Popup says "Can't see the meeting's mute button"** | Meet or Teams may have changed their page. Your voice is still recorded; switch **Microphone** off when you need privacy, and please [report it](https://github.com/melur-cu/meet-recorder/issues). |
 | **"Your microphone is blocked"** | In the **Microphone settings** tab, click the icon at the left of the address bar, set **Microphone** to **Allow**, reload that tab and click **Allow microphone**. |
 | **Other people aren't in the recording** | Check **Meeting audio** is on, and that the meeting tab isn't muted (right-click the tab: is **Unmute site** shown?). |
 | **No transcript / "captions are off"** | Turn captions on (Meet: press **C**; Teams: **More (…) → Language and speech → Show live captions**) and check the **Transcript** switch is on. Only speech after captions were turned on is captured. |
@@ -260,4 +266,4 @@ Very long recordings (several GB) may fail to upload. Download them and upload t
 - Meet Recorder doesn't send data to anyone else and has no analytics.
 - **Always tell participants before you record**, and follow your organisation's policy and local law. In many places, recording people without their consent is illegal.
 - Google Meet and Microsoft Teams show no "recording" notice for this extension: it's up to you to announce it.
-- Remember that your **microphone is recorded even while you're muted in the meeting**, unless you switch **Microphone** off in the popup.
+- With **Match meeting mute** on (the default), your voice is not recorded while you're muted in the meeting. If you turn it off, your microphone is recorded even while you're muted, unless you switch **Microphone** off.

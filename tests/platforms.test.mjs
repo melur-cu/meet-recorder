@@ -52,3 +52,31 @@ test("transcripts name the platform they came from", () => {
   assert.match(text, /^Microsoft Teams recording\r\n/);
   assert.match(text, /Source: Microsoft Teams live captions/);
 });
+
+// Minimal stand-in for a DOM element: just attributes.
+const fakeEl = attrs => ({
+  hasAttribute: name => name in attrs,
+  getAttribute: name => (name in attrs ? attrs[name] : null)
+});
+
+test("reads Google Meet mute state from the mic button", () => {
+  const { micMutedFromElement } = globalThis.MeetRecorderPlatforms;
+  const meet = platformById("meet");
+  assert.equal(micMutedFromElement(meet, fakeEl({ "data-is-muted": "true", "aria-label": "Turn on microphone (ctrl + d)" })), true);
+  assert.equal(micMutedFromElement(meet, fakeEl({ "data-is-muted": "false", "aria-label": "Turn off microphone (ctrl + d)" })), false);
+  // Without data-is-muted, fall back to the label.
+  assert.equal(micMutedFromElement(meet, fakeEl({ "aria-label": "Turn on microphone" })), true);
+  assert.equal(micMutedFromElement(meet, fakeEl({ "aria-label": "Turn off microphone" })), false);
+  // Unrelated buttons can't tell.
+  assert.equal(micMutedFromElement(meet, fakeEl({ "aria-label": "Microphone settings" })), null);
+});
+
+test("reads Microsoft Teams mute state from the mic button", () => {
+  const { micMutedFromElement } = globalThis.MeetRecorderPlatforms;
+  const teams = platformById("teams");
+  assert.equal(micMutedFromElement(teams, fakeEl({ "aria-label": "Unmute mic (Ctrl+Shift+M)" })), true);
+  assert.equal(micMutedFromElement(teams, fakeEl({ "aria-label": "Mute mic (Ctrl+Shift+M)" })), false);
+  assert.equal(micMutedFromElement(teams, fakeEl({ "data-state": "mic-off", "aria-label": "Mic" })), true);
+  assert.equal(micMutedFromElement(teams, fakeEl({ "aria-label": "Dynamic view" })), null);
+  assert.equal(micMutedFromElement(teams, null), null);
+});
