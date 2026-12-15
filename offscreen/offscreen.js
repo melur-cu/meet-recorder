@@ -12,6 +12,7 @@ let pausedAt = null;
 let accumulatedPauseMs = 0;
 let currentMimeType = "video/webm";
 let tabId = null;
+let platform = "";
 let microphoneIncluded = false;
 let micError = null;
 
@@ -20,9 +21,11 @@ function sendStatus(status, extra = {}) {
     status,
     recordingId,
     tabId,
+    platform,
     mimeType: currentMimeType,
     microphoneIncluded,
     micError,
+    options,
     startedAt,
     pausedAt,
     accumulatedPauseMs,
@@ -53,48 +56,32 @@ const WEBM_TYPES = [
   "video/webm;codecs=vp8,opus",
   "video/webm"
 ];
+const AUDIO_MP4_TYPES = ["audio/mp4;codecs=mp4a.40.2", "audio/mp4"];
+const AUDIO_WEBM_TYPES = ["audio/webm;codecs=opus", "audio/webm"];
 
 // MP4 recording needs Chrome 126+; older versions fall back to WebM.
-function chooseMimeType(format = "mp4") {
-  const choices = format === "webm" ? [...WEBM_TYPES, ...MP4_TYPES] : [...MP4_TYPES, ...WEBM_TYPES];
+function chooseMimeType(format = "mp4", withVideo = true) {
+  const [mp4, webm] = withVideo ? [MP4_TYPES, WEBM_TYPES] : [AUDIO_MP4_TYPES, AUDIO_WEBM_TYPES];
+  const choices = format === "webm" ? [...webm, ...mp4] : [...mp4, ...webm];
   return choices.find(type => MediaRecorder.isTypeSupported(type)) || "";
 }
 
-async function startRecording(streamId, tabTitle, tabUrl, sourceTabId, micDeviceId = "", format = "mp4") {
-  if (recorder && recorder.state !== "inactive") {
-    throw new Error("A recording is already active.");
-  }
+const MIC_GAIN = 1.5; // Boost the mic slightly so the voice sits level with the meeting.
+const DEFAULT_OPTIONS = { mic: true, meetingAudio: true, video: true, transcript: true };
+let options = { ...DEFAULT_OPTIONS };
+let destination = null;
+let tabGain = null;
+let micGain = null;
+let micDeviceIdInUse = "";
 
-  tabStream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      mandatory: {
-        chromeMediaSource: "tab",
-        chromeMediaSourceId: streamId
-      }
-    },
-    video: {
-      mandatory: {
-        chromeMediaSource: "tab",
-        chromeMediaSourceId: streamId
-      }
-    }
-  });
+function setGain(node, value) {
+  if (node && audioContext) node.gain.setTargetAtTime(value, audioContext.currentTime, 0.02);
+}
 
-  // Tab audio is routed back to the speakers so the user can still hear Meet.
-  audioContext = new AudioContext();
-  const destination = audioContext.createMediaStreamDestination();
-  const tabAudioTracks = tabStream.getAudioTracks();
-
-  if (tabAudioTracks.length) {
-    const tabAudioOnly = new MediaStream(tabAudioTracks);
-    const tabSource = audioContext.createMediaStreamSource(tabAudioOnly);
-    tabSource.connect(destination);
-    tabSource.connect(audioContext.destination);
-  }
-
-  microphoneIncluded = false;
-  micError = null;
-  const micConstraints = deviceId => ({
+// Opens the microphone and connects it to the recording through micGain.
+async function attachMic() {
+  if (micStream) return true;
+  const constraints = deviceId => ({
     audio: {
       ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
       echoCancellation: true,
@@ -105,25 +92,71 @@ async function startRecording(streamId, tabTitle, tabUrl, sourceTabId, micDevice
   });
   try {
     try {
-      micStream = await navigator.mediaDevices.getUserMedia(micConstraints(micDeviceId));
+      micStream = await navigator.mediaDevices.getUserMedia(constraints(micDeviceIdInUse));
     } catch (error) {
       // The chosen device may have been unplugged; fall back to the default.
-      if (!micDeviceId || error.name === "NotAllowedError") throw error;
-      micStream = await navigator.mediaDevices.getUserMedia(micConstraints(""));
+      if (!micDeviceIdInUse || error.name === "NotAllowedError") throw error;
+      micStream = await navigator.mediaDevices.getUserMedia(constraints(""));
     }
-    const micSource = audioContext.createMediaStreamSource(micStream);
-    // Boost the mic slightly so the voice sits level with the meeting audio.
-    const micGain = audioContext.createGain();
-    micGain.gain.value = 1.5;
-    micSource.connect(micGain).connect(destination);
-    microphoneIncluded = true;
+    micGain = audioContext.createGain();
+    micGain.gain.value = options.mic ? MIC_GAIN : 0;
+    audioContext.createMediaStreamSource(micStream).connect(micGain).connect(destination);
+    micError = null;
+    return true;
   } catch (error) {
     micError = error.name || "Error";
-    console.warn("Microphone unavailable; recording tab audio only.", error);
+    console.warn("Microphone unavailable; recording without it.", error);
+    return false;
+  }
+}
+
+async function applyOptions(next = {}) {
+  options = { ...options, ...next, video: options.video }; // video is fixed once started
+  setGain(tabGain, options.meetingAudio ? 1 : 0);
+  if (options.mic && !micStream) {
+    if (!(await attachMic())) options.mic = false;
+  }
+  setGain(micGain, options.mic ? MIC_GAIN : 0);
+  if (options.mic && micStream) microphoneIncluded = true;
+  if (recorder) sendStatus(recorder.state === "paused" ? "paused" : "recording");
+}
+
+async function startRecording(streamId, tabTitle, tabUrl, sourceTabId, micDeviceId = "", format = "mp4", startOptions = {}, platformId = "") {
+  if (recorder && recorder.state !== "inactive") {
+    throw new Error("A recording is already active.");
+  }
+  options = { ...DEFAULT_OPTIONS, ...startOptions };
+  platform = platformId;
+  micDeviceIdInUse = micDeviceId;
+  const tabSourceConstraint = { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: streamId } };
+
+  // Tab audio is always captured so it can be played back to the speakers;
+  // tabGain decides whether it is part of the recording.
+  tabStream = await navigator.mediaDevices.getUserMedia({
+    audio: tabSourceConstraint,
+    video: options.video ? tabSourceConstraint : false
+  });
+
+  audioContext = new AudioContext();
+  destination = audioContext.createMediaStreamDestination();
+  const tabAudioTracks = tabStream.getAudioTracks();
+  if (tabAudioTracks.length) {
+    const tabSource = audioContext.createMediaStreamSource(new MediaStream(tabAudioTracks));
+    tabSource.connect(audioContext.destination); // keep the meeting audible
+    tabGain = audioContext.createGain();
+    tabGain.gain.value = options.meetingAudio ? 1 : 0;
+    tabSource.connect(tabGain).connect(destination);
+  }
+
+  microphoneIncluded = false;
+  micError = null;
+  if (options.mic) {
+    microphoneIncluded = await attachMic();
+    if (!microphoneIncluded) options.mic = false;
   }
 
   const combined = new MediaStream([
-    ...tabStream.getVideoTracks(),
+    ...(options.video ? tabStream.getVideoTracks() : []),
     ...destination.stream.getAudioTracks()
   ]);
 
@@ -134,11 +167,12 @@ async function startRecording(streamId, tabTitle, tabUrl, sourceTabId, micDevice
   startedAt = Date.now();
   pausedAt = null;
   accumulatedPauseMs = 0;
-  currentMimeType = chooseMimeType(format) || "video/webm";
+  currentMimeType = chooseMimeType(format, options.video) || (options.video ? "video/webm" : "audio/webm");
 
   await putRecording({
     id: recordingId,
-    title: tabTitle || "Google Meet",
+    title: tabTitle || "Meeting",
+    platform,
     sourceUrl: tabUrl,
     startedAt,
     endedAt: null,
@@ -147,12 +181,13 @@ async function startRecording(streamId, tabTitle, tabUrl, sourceTabId, micDevice
     chunkCount: 0,
     status: "recording",
     microphoneIncluded,
+    hasVideo: options.video,
     driveFileId: null
   });
 
   recorder = new MediaRecorder(combined, currentMimeType ? {
     mimeType: currentMimeType,
-    videoBitsPerSecond: 2_500_000,
+    ...(options.video ? { videoBitsPerSecond: 2_500_000 } : {}),
     audioBitsPerSecond: 128_000
   } : undefined);
 
@@ -185,6 +220,7 @@ async function startRecording(streamId, tabTitle, tabUrl, sourceTabId, micDevice
         endedAt,
         durationMs,
         chunkCount: chunkIndex,
+        microphoneIncluded,
         status: "saved"
       });
       sendStatus("saved", { durationMs, chunkCount: chunkIndex });
@@ -233,6 +269,9 @@ function cleanupMedia() {
     audioContext.close().catch(() => {});
   }
   audioContext = null;
+  destination = null;
+  tabGain = null;
+  micGain = null;
   recorder = null;
 }
 
@@ -240,7 +279,7 @@ chrome.runtime.onMessage.addListener((message) => {
   if (message?.target !== "offscreen") return;
 
   if (message.type === "START_RECORDING") {
-    startRecording(message.streamId, message.tabTitle, message.tabUrl, message.tabId, message.micDeviceId || "", message.format || "mp4")
+    startRecording(message.streamId, message.tabTitle, message.tabUrl, message.tabId, message.micDeviceId || "", message.format || "mp4", message.options || {}, message.platform || "")
       .catch(error => {
         console.error(error);
         sendStatus("error", { error: error.message || String(error) });
@@ -252,5 +291,7 @@ chrome.runtime.onMessage.addListener((message) => {
     resumeRecording();
   } else if (message.type === "STOP_RECORDING") {
     stopRecording();
+  } else if (message.type === "SET_OPTIONS") {
+    applyOptions(message.options);
   }
 });

@@ -1,4 +1,5 @@
 import { getAllRecordings, getChunks, deleteRecordingData, getRecording, putRecording, getTranscript, countTranscriptEntries } from "../lib/db.js";
+import "../lib/platforms.js";
 import { transcriptToText, transcriptToDocxBytes, transcriptToPdfBytes, DOCX_MIME } from "../lib/transcript-export.js";
 
 const $ = id => document.getElementById(id);
@@ -35,12 +36,13 @@ function render() {
   $("recordings").innerHTML = items.map(item => `
     <article class="recording">
       <div>
-        <h3>${escapeHtml(item.title || "Google Meet recording")}</h3>
+        <h3>${escapeHtml(item.title || "Meeting recording")}</h3>
         <div class="meta">
+          <span>${escapeHtml(globalThis.MeetRecorderPlatforms.platformById(item.platform)?.name || "Google Meet")}</span>
           <span>${escapeHtml(formatDate(item.startedAt))}</span>
           <span>${formatDuration(item.durationMs)}</span>
-          <span>${mediaExtension(item).toUpperCase()}</span>
-          <span>${item.microphoneIncluded ? "Microphone included" : "Tab audio only"}</span>
+          <span>${mediaExtension(item).toUpperCase()}${isAudioOnly(item) ? " · audio only" : ""}</span>
+          <span>${item.microphoneIncluded ? "Microphone included" : "No microphone"}</span>
           <span>${item.status === "saved" ? "Saved locally" : escapeHtml(item.status)}</span>
           <span>${transcriptCounts[item.id] ? `Transcript · ${transcriptCounts[item.id]} line${transcriptCounts[item.id] === 1 ? "" : "s"}` : "No transcript"}</span>
         </div>
@@ -71,7 +73,10 @@ function mediaType(item) {
   return (item.mimeType || "video/webm").split(";")[0];
 }
 function mediaExtension(item) {
-  return mediaType(item) === "video/mp4" ? "mp4" : "webm";
+  return { "video/mp4": "mp4", "audio/mp4": "m4a" }[mediaType(item)] || "webm";
+}
+function isAudioOnly(item) {
+  return mediaType(item).startsWith("audio/");
 }
 
 function baseFileName(item) {
@@ -98,7 +103,7 @@ async function downloadTranscript(id, format) {
   const item = await getRecording(id);
   if (!item) throw new Error("Recording not found.");
   const entries = await getTranscript(id);
-  if (!entries.length) throw new Error("No transcript was captured for this recording. Turn on captions in Meet while recording.");
+  if (!entries.length) throw new Error("No transcript was captured for this recording. Turn on captions in the meeting while recording.");
   if (format === "pdf") {
     saveBlob(new Blob([await transcriptToPdfBytes(item, entries)], { type: "application/pdf" }), `${baseFileName(item)}-transcript.pdf`);
   } else if (format === "docx") {
@@ -131,7 +136,7 @@ async function uploadToDrive(id) {
   const { item, blob } = await buildBlob(id);
   const token = await getDriveToken(true);
   const metadata = {
-    name: `${(item.title || "Meet recording").replace(/[\\/:*?"<>|]/g, "_")}.${mediaExtension(item)}`,
+    name: `${(item.title || "Meeting recording").replace(/[\\/:*?"<>|]/g, "_")}.${mediaExtension(item)}`,
     mimeType: mediaType(item)
   };
   if (settings.driveFolderId.trim()) metadata.parents = [settings.driveFolderId.trim()];

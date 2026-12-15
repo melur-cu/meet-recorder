@@ -13,14 +13,14 @@ async function ensureOffscreenDocument() {
     await chrome.offscreen.createDocument({
       url: OFFSCREEN_URL,
       reasons: ["USER_MEDIA"],
-      justification: "Capture the user-selected Meet tab and microphone for an explicitly started recording."
+      justification: "Capture the user-selected meeting tab and microphone for an explicitly started recording."
     });
   }
 }
 
-const CAPTIONS_SCRIPTS = ["lib/caption-merge.js", "content/captions.js"];
+const CAPTIONS_SCRIPTS = ["lib/platforms.js", "lib/caption-merge.js", "content/captions.js"];
 
-// Tell the Meet tab's caption script about recorder state changes. If the tab
+// Tell the meeting tab's caption script about recorder state changes. If the tab
 // was open before the extension was installed or reloaded, inject the script.
 async function notifyMeetTab(state) {
   if (!state.tabId) return;
@@ -33,13 +33,13 @@ async function notifyMeetTab(state) {
       await chrome.scripting.executeScript({ target: { tabId: state.tabId }, files: CAPTIONS_SCRIPTS });
       await chrome.tabs.sendMessage(state.tabId, message);
     } catch (error) {
-      console.warn("Could not attach transcript capture to the Meet tab", error);
+      console.warn("Could not attach transcript capture to the meeting tab", error);
       chrome.storage.session.set({
         transcriptState: {
           recordingId: state.recordingId,
           captionsOn: false,
           lines: 0,
-          error: "Transcript capture could not attach to the Meet tab. Reload the Meet tab before recording."
+          error: "Transcript capture could not attach to the meeting tab. Reload the meeting tab before recording."
         }
       }).catch(() => {});
     }
@@ -56,7 +56,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return;
   }
 
-  // Caption transcript from the Meet tab's content script.
+  // Caption transcript from the meeting tab's content script.
   if (message?.type === "TRANSCRIPT_ENTRIES") {
     putTranscriptEntries(message.recordingId, message.entries)
       .catch(error => console.error("Could not store transcript", error));
@@ -78,11 +78,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           target: "offscreen",
           type: "START_RECORDING",
           streamId: message.streamId,
-          tabTitle: message.tabTitle || "Google Meet",
+          tabTitle: message.tabTitle || "Meeting",
+          platform: message.platform || "",
           tabUrl: message.tabUrl || "",
           tabId: message.tabId || null,
           micDeviceId: message.micDeviceId || "",
-          format: message.format || "mp4"
+          format: message.format || "mp4",
+          options: message.options || {}
         });
         sendResponse({ ok: true });
       } catch (error) {
@@ -95,7 +97,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.target === "background" && message.type === "RECORDER_COMMAND") {
     chrome.runtime.sendMessage({
       target: "offscreen",
-      type: message.command
+      type: message.command,
+      options: message.options
     });
     sendResponse({ ok: true });
     return;

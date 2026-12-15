@@ -67,7 +67,7 @@ async function grant() {
     }
     await listDevices();
     $("grantBtn").textContent = "Microphone allowed";
-    setStatus("Microphone access granted. Speak to check the level bar moves, then go back to your Meet tab and press <b>Start recording</b>. You can close this tab.", "ok");
+    setStatus("Microphone access granted. Speak to check the level bar moves, then go back to your meeting tab and press <b>Start recording</b>. You can close this tab.", "ok");
   } catch (error) {
     $("grantBtn").disabled = false;
     if (error.name === "NotAllowedError") {

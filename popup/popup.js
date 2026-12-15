@@ -1,3 +1,6 @@
+import "../lib/platforms.js";
+
+const { platformForUrl, platformById } = globalThis.MeetRecorderPlatforms;
 const $ = id => document.getElementById(id);
 const statusPill = $("statusPill");
 let currentStatus = "idle";
@@ -28,15 +31,72 @@ function render(status, extra = {}) {
   $("resumeBtn").disabled = status !== "paused";
   $("stopBtn").disabled = !["recording", "paused"].includes(status);
   $("formatSelect").disabled = active;
+  $("optVideo").disabled = active;
+  $("videoHint").textContent = active ? "Set before starting" : "Cameras and shared screens";
   statusPill.textContent = status.toUpperCase().replace("_", " ");
   statusPill.classList.toggle("live", status === "recording");
-  if (status === "recording") $("statusText").textContent = extra.microphoneIncluded === false
-    ? "Recording Meet audio/video. Microphone NOT included."
-    : "Recording Meet audio/video and microphone.";
+  if (status === "recording") $("statusText").textContent = describeRecording(extra.options || readOptions());
   else if (status === "paused") $("statusText").textContent = "Recording paused.";
   else if (status === "saved") $("statusText").textContent = "Recording saved in local history.";
   else if (status === "error") $("statusText").textContent = extra.error || "Recording error.";
-  else $("statusText").textContent = "Open a Google Meet tab to begin.";
+  else $("statusText").textContent = "Open a Google Meet or Microsoft Teams meeting tab to begin.";
+}
+
+// ---- Recording options (switches) ------------------------------------------
+const OPTION_INPUTS = { mic: "optMic", meetingAudio: "optMeetingAudio", video: "optVideo", transcript: "optTranscript" };
+const DEFAULT_OPTIONS = { mic: true, meetingAudio: true, video: true, transcript: true };
+
+function readOptions() {
+  return Object.fromEntries(Object.entries(OPTION_INPUTS).map(([key, id]) => [key, $(id).checked]));
+}
+
+function showOptions(options) {
+  for (const [key, id] of Object.entries(OPTION_INPUTS)) {
+    if (typeof options?.[key] === "boolean") $(id).checked = options[key];
+  }
+}
+
+async function loadSavedOptions() {
+  const { recordingOptions } = await chrome.storage.local.get("recordingOptions");
+  showOptions({ ...DEFAULT_OPTIONS, ...recordingOptions });
+}
+
+function describeRecording(options) {
+  const parts = [];
+  if (options.video) parts.push("video");
+  if (options.meetingAudio) parts.push("meeting audio");
+  if (options.mic) parts.push("your microphone");
+  if (!parts.length) return "Recording silence: every source is switched off.";
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+  return `Recording ${list}.`;
+}
+
+async function micPermissionGranted() {
+  const mic = await navigator.permissions.query({ name: "microphone" });
+  return mic.state === "granted";
+}
+
+function openMicSetup() {
+  chrome.tabs.create({ url: chrome.runtime.getURL("permission/permission.html") });
+}
+
+for (const [key, id] of Object.entries(OPTION_INPUTS)) {
+  $(id).addEventListener("change", async event => {
+    const live = ["recording", "paused"].includes(currentStatus);
+    if (key === "mic" && event.target.checked && !(await micPermissionGranted())) {
+      event.target.checked = false;
+      openMicSetup();
+      setNotice("Allow microphone access in the tab that just opened, then switch Microphone on again.");
+      return;
+    }
+    const options = readOptions();
+    await chrome.storage.local.set({ recordingOptions: options });
+    if (live) {
+      await sendCommand("SET_OPTIONS", options);
+      if (currentStatus === "recording") $("statusText").textContent = describeRecording(options);
+      renderTranscript(transcriptState);
+    }
+  });
 }
 
 function elapsedMs() {
@@ -61,11 +121,12 @@ function stopTimer() {
   timerHandle = null;
 }
 
-function sendCommand(command) {
+function sendCommand(command, options) {
   return chrome.runtime.sendMessage({
     target: "background",
     type: "RECORDER_COMMAND",
-    command
+    command,
+    options
   });
 }
 
@@ -75,17 +136,22 @@ $("startBtn").addEventListener("click", async () => {
     render("starting");
     renderTranscript(null);
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.id || !tab.url?.startsWith("https://meet.google.com/")) {
-      throw new Error("Open a Google Meet meeting tab first.");
+    const platform = tab?.url ? platformForUrl(tab.url) : null;
+    if (!tab?.id || !platform) {
+      throw new Error("Open a Google Meet or Microsoft Teams meeting tab in Chrome first.");
+    }
+
+    const options = readOptions();
+    if (!options.video && !options.meetingAudio && !options.mic) {
+      throw new Error("Nothing to record: switch on Video, Meeting audio or Microphone.");
     }
 
     // The recorder runs in a hidden offscreen page, where Chrome cannot show
     // a microphone prompt. Permission must be granted once on a visible page.
-    const mic = await navigator.permissions.query({ name: "microphone" });
-    if (mic.state !== "granted") {
-      chrome.tabs.create({ url: chrome.runtime.getURL("permission/permission.html") });
+    if (options.mic && !(await micPermissionGranted())) {
+      openMicSetup();
       render("idle");
-      setNotice("Allow microphone access in the tab that just opened, then press Start recording again.");
+      setNotice("Allow microphone access in the tab that just opened, then press Start recording again. (Or switch Microphone off.)");
       return;
     }
     const { micDeviceId = "", recordingFormat = "mp4" } = await chrome.storage.local.get(["micDeviceId", "recordingFormat"]);
@@ -99,11 +165,13 @@ $("startBtn").addEventListener("click", async () => {
       target: "background",
       type: "START_WITH_STREAM_ID",
       streamId,
-      tabTitle: tab.title || "Google Meet",
+      tabTitle: tab.title || platform.name,
+      platform: platform.id,
       tabUrl: tab.url,
       tabId: tab.id,
       micDeviceId,
-      format: recordingFormat
+      format: recordingFormat,
+      options
     });
     if (!result?.ok) throw new Error(result?.error || "Could not start recorder.");
     // Provisional values; the offscreen recorder's status message corrects them.
@@ -149,8 +217,9 @@ $("formatSelect").addEventListener("change", event => {
     : "");
 });
 
-$("micBtn").addEventListener("click", () => {
-  chrome.tabs.create({ url: chrome.runtime.getURL("permission/permission.html") });
+$("micBtn").addEventListener("click", openMicSetup);
+$("helpBtn").addEventListener("click", () => {
+  chrome.tabs.create({ url: "https://github.com/melur-cu/meet-recorder/blob/main/docs/USER_GUIDE.md" });
 });
 $("historyBtn").addEventListener("click", () => {
   chrome.tabs.create({ url: chrome.runtime.getURL("dashboard/dashboard.html") });
@@ -159,11 +228,13 @@ $("historyBtn").addEventListener("click", () => {
 function applyRecorderState(message) {
   if (!message?.status) return;
   if (message.status === "recording" || message.status === "paused") {
+    if (message.options) showOptions(message.options);
     startedAt = message.startedAt || startedAt || Date.now();
     if (typeof message.accumulatedPauseMs === "number") accumulatedPauseMs = message.accumulatedPauseMs;
     if ("pausedAt" in message) pausedAt = message.pausedAt;
     startTimer();
   }
+  if (message.status === "saved" || message.status === "error") loadSavedOptions();
   if (message.status === "saved") {
     stopTimer();
     $("timer").textContent = formatTime(message.durationMs || 0);
@@ -178,12 +249,12 @@ function applyRecorderState(message) {
     accumulatedPauseMs = 0;
   }
   if (message.status === "error") setNotice(message.error || "Recording failed.");
-  if (message.status === "recording" && message.mimeType && $("formatSelect").value === "mp4" && !message.mimeType.startsWith("video/mp4")) {
+  if (message.status === "recording" && message.mimeType && $("formatSelect").value === "mp4" && !message.mimeType.includes("/mp4")) {
     setNotice("MP4 isn't supported by this Chrome version, so this recording is being saved as WebM.");
   }
-  if (message.status === "recording" && message.microphoneIncluded === false) {
+  if (message.status === "recording" && message.micError) {
     setNotice(message.micError === "NotAllowedError"
-      ? "Your microphone is blocked, so your voice is not being recorded. Use “Microphone settings” below to allow it, then start a new recording."
+      ? "Your microphone is blocked, so your voice is not being recorded. Use “Microphone settings” below to allow it, then switch Microphone on."
       : "No microphone could be opened, so your voice is not being recorded. Check “Microphone settings” below.");
   }
   render(message.status, message);
@@ -194,10 +265,15 @@ let transcriptState = null;
 function renderTranscript(state) {
   transcriptState = state;
   const el = $("transcriptText");
+  if (!$("optTranscript").checked && currentStatus !== "saved") {
+    el.textContent = "Transcript: off.";
+    el.className = "transcript-line";
+    return;
+  }
   if (!state) {
     el.textContent = ["recording", "paused", "starting"].includes(currentStatus)
-      ? "Transcript: waiting for Meet captions…"
-      : "Transcript: captured from Meet captions while recording.";
+      ? "Transcript: waiting for meeting captions…"
+      : "Transcript: captured from meeting captions while recording.";
     el.className = "transcript-line";
     return;
   }
@@ -211,7 +287,8 @@ function renderTranscript(state) {
       : "No transcript was captured (captions were off).";
     el.className = state.lines ? "transcript-line ok" : "transcript-line warn";
   } else if (!state.captionsOn) {
-    el.textContent = "Transcript: captions are off. Turn on captions in Meet (press C).";
+    const howTo = platformById(state.platform)?.captionsHowTo || "Turn on captions in the meeting.";
+    el.textContent = `Transcript: captions are off. ${howTo}`;
     el.className = "transcript-line warn";
   } else {
     el.textContent = `Transcript: capturing captions · ${lines}`;
@@ -230,7 +307,9 @@ chrome.runtime.onMessage.addListener(message => {
 });
 
 // Restore controls when the popup is reopened while a recording is running.
-chrome.storage.session.get(["recorderState", "transcriptState"]).then(({ recorderState, transcriptState }) => {
-  if (recorderState) applyRecorderState(recorderState);
-  renderTranscript(transcriptState || null);
-});
+loadSavedOptions()
+  .then(() => chrome.storage.session.get(["recorderState", "transcriptState"]))
+  .then(({ recorderState, transcriptState }) => {
+    if (recorderState) applyRecorderState(recorderState);
+    renderTranscript(transcriptState || null);
+  });

@@ -1,23 +1,21 @@
 // Meet Recorder — caption transcript capture.
-// Runs in the Google Meet tab. While a recording is active it reads Meet's
-// live captions (which must be turned on) and sends each speaker turn to the
-// background worker, which stores it with the recording.
-//
-// Meet's caption markup is undocumented and changes from time to time. The
-// selectors below cover the known layouts; if transcripts stop appearing,
-// these lists are the place to update.
+// Runs in the meeting tab (Google Meet or Microsoft Teams). While a recording
+// is active it reads the platform's live captions (which must be turned on)
+// and sends each speaker turn to the background worker, which stores it with
+// the recording. Per-platform selectors live in lib/platforms.js.
 (() => {
   if (window.__meetRecorderCaptions) return;
+  const platform = globalThis.MeetRecorderPlatforms?.platformForUrl(location.href);
+  if (!platform) return;
   window.__meetRecorderCaptions = true;
 
-  const REGION_SELECTORS = [
-    'div[role="region"][aria-label*="aption" i]', // "Captions" (English UI)
-    ".a4cQT"                                     // older layout
-  ];
-  const BLOCK_SELECTORS = [".nMcdL", ".TBMuR"];
-  const SPEAKER_SELECTORS = [".NWpY1d", ".KcIKyf", ".zs7s8d"];
-  const TEXT_SELECTORS = [".ygicle", ".bh44bd", ".iTTPOb"];
-  const CAPTIONS_BUTTON_SELECTOR = 'button[aria-label*="turn on captions" i]';
+  const {
+    region: REGION_SELECTORS,
+    block: BLOCK_SELECTORS,
+    speaker: SPEAKER_SELECTORS,
+    text: TEXT_SELECTORS,
+    enableButton: CAPTIONS_BUTTON_SELECTOR
+  } = platform.captions;
 
   let active = false;
   let paused = false;
@@ -61,7 +59,18 @@
       const blocks = region.querySelectorAll(selector);
       if (blocks.length) return Array.from(blocks);
     }
-    // Fallback: each caption block shows the speaker's avatar; climb from it
+    // Fallback: climb from each caption text to the element that also holds
+    // the speaker's name.
+    for (const selector of TEXT_SELECTORS) {
+      const texts = region.querySelectorAll(selector);
+      if (!texts.length) continue;
+      return Array.from(texts, textEl => {
+        let el = textEl.parentElement;
+        while (el && el !== region && !queryFirst(el, SPEAKER_SELECTORS)) el = el.parentElement;
+        return el && el !== region ? el : textEl;
+      });
+    }
+    // Last resort: each caption block shows the speaker's avatar; climb from it
     // to the nearest element that holds both a name and caption text.
     const blocks = new Set();
     for (const img of region.querySelectorAll("img")) {
@@ -98,6 +107,7 @@
     send({
       type: "TRANSCRIPT_STATUS",
       recordingId,
+      platform: platform.id,
       captionsOn: Boolean(captionsOn),
       lines: entryCount
     });
@@ -106,6 +116,7 @@
   function tryEnableCaptions() {
     if (triedEnableCaptions) return;
     triedEnableCaptions = true;
+    if (!CAPTIONS_BUTTON_SELECTOR) return;
     const button = document.querySelector(CAPTIONS_BUTTON_SELECTOR);
     if (button) button.click();
   }
@@ -131,7 +142,7 @@
 
       let entry = blockEntries.get(block);
       if (entry && speaker && entry.speaker && speaker !== entry.speaker) {
-        entry = null; // Meet reused the element for another speaker.
+        entry = null; // The page reused the element for another speaker.
       }
       if (!entry) {
         entry = {
@@ -205,9 +216,10 @@
 
   chrome.runtime.onMessage.addListener(message => {
     if (message?.type !== "RECORDER_STATE") return;
-    if (message.status === "recording") {
+    const transcriptOff = message.options?.transcript === false;
+    if (message.status === "recording" && !transcriptOff) {
       start(message);
-    } else if (message.status === "paused") {
+    } else if (message.status === "paused" || (message.status === "recording" && transcriptOff)) {
       if (active) {
         scan();
         flush();

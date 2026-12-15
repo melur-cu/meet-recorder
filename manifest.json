@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Meet Recorder",
   "short_name": "Meet Recorder",
-  "version": "1.0.0",
-  "description": "Record a Google Meet browser tab with audio and microphone, capture a caption transcript, save recordings locally, and optionally upload them to Google Drive.",
+  "version": "1.1.0",
+  "description": "Record Google Meet and Microsoft Teams meetings in Chrome with audio, microphone and caption transcripts. Recordings stay on your computer; optional Google Drive upload.",
   "minimum_chrome_version": "116",
   "permissions": [
     "activeTab",
@@ -17,7 +17,10 @@
   ],
   "host_permissions": [
     "https://www.googleapis.com/*",
-    "https://meet.google.com/*"
+    "https://meet.google.com/*",
+    "https://teams.microsoft.com/*",
+    "https://teams.cloud.microsoft/*",
+    "https://teams.live.com/*"
   ],
   "background": {
     "service_worker": "background.js",
@@ -43,9 +46,13 @@
   "content_scripts": [
     {
       "matches": [
-        "https://meet.google.com/*"
+        "https://meet.google.com/*",
+        "https://teams.microsoft.com/*",
+        "https://teams.cloud.microsoft/*",
+        "https://teams.live.com/*"
       ],
       "js": [
+        "lib/platforms.js",
         "lib/caption-merge.js",
         "content/captions.js"
       ],

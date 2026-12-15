@@ -1,42 +1,45 @@
 # Meet Recorder — Chrome Extension
 
-A Manifest V3 Chrome extension that records the active Google Meet tab (rendered video + tab audio), optionally mixes in the user's microphone, stores recordings in IndexedDB, and can upload a selected recording to Google Drive.
+[![CI](https://github.com/melur-cu/meet-recorder/actions/workflows/ci.yml/badge.svg)](https://github.com/melur-cu/meet-recorder/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/melur-cu/meet-recorder)](https://github.com/melur-cu/meet-recorder/releases/latest)
+
+A Manifest V3 Chrome extension that records the active **Google Meet** or **Microsoft Teams** (web) tab (rendered video + tab audio), optionally mixes in the user's microphone, captures a transcript from Meet's captions, stores recordings in IndexedDB, and can upload a selected recording to Google Drive.
+
+> 📖 **New here? Read the [User Guide](docs/USER_GUIDE.md)**: install in 2 minutes, record your first meeting, export transcripts, troubleshooting.
 
 ## Features
 
 - Start / pause / resume / stop from the extension popup
-- Captures the active Meet tab's rendered video and tab audio
+- On/off switches for **Microphone**, **Meeting audio**, **Video** and **Transcript**. Microphone, meeting audio and transcript can be switched during a recording; turning Video off before starting makes an audio-only recording (`.m4a` or `.webm`)
+- Works with Google Meet (`meet.google.com`) and Microsoft Teams in the browser (`teams.microsoft.com`, `teams.cloud.microsoft`, `teams.live.com`). The Teams desktop app can't be recorded
+- Captures the active meeting tab's rendered video and tab audio
 - Requests microphone permission and mixes the microphone into the recording
 - Continues recording when the popup closes (capture runs in an offscreen document)
 - Stores media chunks in IndexedDB to avoid holding the entire meeting in memory
 - Recording history with playback, download, search and delete
-- Transcript captured from Google Meet's live captions (speaker names + timestamps), exported as `.txt`, Word `.docx` or `.pdf`
+- Transcript captured from Meet's or Teams' live captions (speaker names + timestamps), exported as `.txt`, Word `.docx` or `.pdf`
 - Optional Google Drive upload using the `drive.file` OAuth scope
 
 ## Important limitations
 
 1. This records what Chrome renders in the selected Meet tab. It does not provide separate original video/audio tracks for each participant.
-2. Your own voice is not part of the Meet tab's audio, so it comes from the microphone. The recorder runs in a hidden offscreen page where Chrome cannot show a permission prompt, so the first time you press Start the extension opens a **Microphone access** tab: click **Allow microphone** there once. You can choose which microphone to use on the same page (popup → *Microphone settings*). The microphone is recorded directly, so **your voice is captured even while you are muted in Meet**; pause the recording if needed.
+2. Your own voice is not part of the Meet tab's audio, so it comes from the microphone. The recorder runs in a hidden offscreen page where Chrome cannot show a permission prompt, so the first time you press Start the extension opens a **Microphone access** tab: click **Allow microphone** there once. You can choose which microphone to use on the same page (popup → *Microphone settings*). The microphone is recorded directly, so **your voice is captured even while you are muted in Meet**: switch **Microphone** off in the popup when you don't want it recorded.
 3. Recordings are saved as **MP4** by default (choose MP4 or WebM in the popup). MP4 recording needs Chrome 126 or newer; older Chrome versions automatically fall back to WebM. Existing WebM recordings are not converted; use a tool such as VLC or HandBrake if you need them as MP4.
 4. Local recordings are stored in this Chrome profile's IndexedDB. Browser storage can be cleared and has quota limits. Download important recordings as a backup.
 5. Google Drive upload requires the extension owner to configure a Google Cloud OAuth client. The included placeholder client ID will not work until replaced.
 6. The extension cannot record after Chrome is closed. Keep the Meet tab and Chrome running.
-7. Transcripts come from Meet's live captions, so **captions must be on** (press `C` in Meet; the extension also tries to turn them on when recording starts). Only speech spoken while recording and while captions are on is captured. Caption accuracy is Meet's, and the caption reader depends on Meet's page markup: if Google changes it, update the selector lists at the top of `content/captions.js`.
+7. Transcripts come from the platform's live captions, so **captions must be on** (Meet: press `C`, and the extension also tries to turn them on; Teams: More → Language and speech → Show live captions). Only speech spoken while recording and while captions are on is captured. Caption accuracy is the platform's, and the caption reader depends on each platform's page markup: if Google or Microsoft change it, update the selector lists in `lib/platforms.js`.
 8. Use recording only with appropriate participant notice/consent and in accordance with applicable law, workplace policy and Google Meet terms.
 
-## Install locally
+## Install
 
-1. Unzip the project.
-2. Open `chrome://extensions` in desktop Chrome.
-3. Turn on **Developer mode**.
-4. Click **Load unpacked**.
-5. Select the `meet-recorder` project folder (the folder containing `manifest.json`).
-6. Pin the extension to the toolbar.
-7. Open a Google Meet meeting tab and click the extension.
-8. Click **Start recording**. Grant microphone permission if prompted.
-9. Test pause, resume and stop. Open **Recording history** to play or download the saved file.
+Quick version (full walkthrough in the [User Guide](docs/USER_GUIDE.md#2-install)):
 
-Chrome 116 or newer is required for the offscreen-document stream-ID flow used here.
+1. Download `meet-recorder-<version>.zip` from the [latest release](https://github.com/melur-cu/meet-recorder/releases/latest) and unzip it to a permanent folder (or clone this repo).
+2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and select the folder containing `manifest.json`.
+3. Pin the extension, open a Google Meet tab, click the icon and press **Start recording**. Allow the microphone once when asked.
+
+Chrome 116 or newer is required; MP4 recording needs Chrome 126 or newer.
 
 ## Google Drive setup (optional)
 
@@ -65,9 +68,13 @@ meet-recorder/
 ├── manifest.json
 ├── background.js
 ├── README.md
+├── docs/
+│   └── USER_GUIDE.md
 ├── content/
 │   └── captions.js
 ├── lib/
+│   ├── platforms.js
+│   ├── caption-merge.js
 │   ├── db.js
 │   └── transcript-export.js
 ├── permission/
@@ -92,6 +99,8 @@ meet-recorder/
 ```
 
 ## Testing checklist
+
+Run each item on Google Meet **and** on Microsoft Teams in the browser.
 
 - [ ] Extension loads without manifest errors.
 - [ ] Start is rejected when the active tab is not `https://meet.google.com/`.
@@ -133,7 +142,8 @@ Confirm that the OAuth client type is **Chrome Extension**, its application ID m
 - `offscreen/offscreen.js` owns the MediaStreams and MediaRecorder.
 - `lib/db.js` stores metadata and media chunks in IndexedDB.
 - `dashboard/dashboard.js` assembles chunks for playback/download and uploads to Drive.
-- `content/captions.js` runs in the Meet tab and reads live captions while recording; `background.js` stores each speaker turn in the IndexedDB `transcript` store.
+- `lib/platforms.js` lists the supported meeting sites and their caption selectors; add a platform there to support another site.
+- `content/captions.js` runs in the meeting tab and reads live captions while recording; `background.js` stores each speaker turn in the IndexedDB `transcript` store.
 - `lib/transcript-export.js` builds the `.txt` and `.docx` files (the `.docx` is a minimal Word package, with no external libraries).
 
 ## Development and CI/CD

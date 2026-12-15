@@ -9,17 +9,17 @@
 <body>
   <main class="app">
     <header>
-      <div class="brand"><span class="brand-icon">●</span><div><strong>Meet Recorder</strong><small>Audio + video capture</small></div></div>
+      <div class="brand"><span class="brand-icon">●</span><div><strong>Meet Recorder</strong><small>Google Meet &amp; Microsoft Teams</small></div></div>
       <span id="statusPill" class="pill">READY</span>
     </header>
 
     <section class="timer-card">
       <div class="eyebrow">RECORDING TIME</div>
       <div id="timer" class="timer">00:00:00</div>
-      <div id="statusText" class="muted">Open a Google Meet tab to begin.</div>
+      <div id="statusText" class="muted">Open a Google Meet or Microsoft Teams meeting tab to begin.</div>
     </section>
 
-    <div id="transcriptText" class="transcript-line" role="status">Transcript: captured from Meet captions while recording.</div>
+    <div id="transcriptText" class="transcript-line" role="status">Transcript: captured from meeting captions while recording.</div>
 
     <div id="notice" class="notice" role="status"></div>
 
@@ -38,17 +38,35 @@
       </label>
     </section>
 
-    <div class="features">
-      <div><span class="dot green"></span> Meet tab audio + video</div>
-      <div><span class="dot green"></span> Microphone (permission required)</div>
-      <div><span class="dot green"></span> Transcript from Meet captions (.txt / .docx)</div>
-      <div><span class="dot blue"></span> Saved locally in this browser</div>
-    </div>
+    <section class="toggles" aria-label="What to record">
+      <div class="eyebrow">RECORD</div>
+      <label class="toggle">
+        <span class="toggle-text"><strong>Microphone</strong><small>Your voice</small></span>
+        <input type="checkbox" id="optMic" role="switch" checked>
+        <span class="switch" aria-hidden="true"></span>
+      </label>
+      <label class="toggle">
+        <span class="toggle-text"><strong>Meeting audio</strong><small>Other participants</small></span>
+        <input type="checkbox" id="optMeetingAudio" role="switch" checked>
+        <span class="switch" aria-hidden="true"></span>
+      </label>
+      <label class="toggle">
+        <span class="toggle-text"><strong>Video</strong><small id="videoHint">Cameras and shared screens</small></span>
+        <input type="checkbox" id="optVideo" role="switch" checked>
+        <span class="switch" aria-hidden="true"></span>
+      </label>
+      <label class="toggle">
+        <span class="toggle-text"><strong>Transcript</strong><small>From meeting captions</small></span>
+        <input type="checkbox" id="optTranscript" role="switch" checked>
+        <span class="switch" aria-hidden="true"></span>
+      </label>
+    </section>
 
     <footer>
       <div class="footer-links">
         <button id="historyBtn" class="link-button">Open recording history ↗</button>
         <button id="micBtn" class="link-button">Microphone settings ↗</button>
+        <button id="helpBtn" class="link-button">How to use ↗</button>
       </div>
       <span>Record only with appropriate consent.</span>
     </footer>
