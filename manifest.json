@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Meet Recorder",
   "short_name": "Meet Recorder",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Record Google Meet and Microsoft Teams meetings in Chrome with audio, microphone and caption transcripts. Recordings stay on your computer; optional Google Drive upload.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -12,7 +12,6 @@
     "storage",
     "downloads",
     "identity",
-    "audioCapture",
     "scripting"
   ],
   "host_permissions": [
