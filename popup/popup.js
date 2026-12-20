@@ -1,4 +1,5 @@
 import "../lib/platforms.js";
+import { normalizeLocalSave } from "../lib/local-files.js";
 
 const { platformForUrl, platformById } = globalThis.MeetRecorderPlatforms;
 const $ = id => document.getElementById(id);
@@ -37,7 +38,9 @@ function render(status, extra = {}) {
   statusPill.classList.toggle("live", status === "recording");
   if (status === "recording") $("statusText").textContent = describeRecording(extra.options || readOptions());
   else if (status === "paused") $("statusText").textContent = "Recording paused.";
-  else if (status === "saved") $("statusText").textContent = "Recording saved in local history.";
+  else if (status === "saved") $("statusText").textContent = localSave.autoSave
+    ? `Recording saved. Saving files to Downloads/${localSave.folder}…`
+    : "Recording saved in local history.";
   else if (status === "error") $("statusText").textContent = extra.error || "Recording error.";
   else $("statusText").textContent = "Open a Google Meet or Microsoft Teams meeting tab to begin.";
 }
@@ -162,6 +165,7 @@ $("startBtn").addEventListener("click", async () => {
     setNotice("");
     render("starting");
     renderTranscript(null);
+    renderSaveState(null);
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const platform = tab?.url ? platformForUrl(tab.url) : null;
     if (!tab?.id || !platform) {
@@ -277,6 +281,7 @@ function applyRecorderState(message) {
     accumulatedPauseMs = 0;
   }
   if (message.status === "error") setNotice(message.error || "Recording failed.");
+  if (message.status === "saved" && message.warning) setNotice(message.warning);
   if (message.status === "recording" && message.mimeType && $("formatSelect").value === "mp4" && !message.mimeType.includes("/mp4")) {
     setNotice("MP4 isn't supported by this Chrome version, so this recording is being saved as WebM.");
   }
@@ -325,6 +330,49 @@ function renderTranscript(state) {
   }
 }
 
+// ---- Save to a folder on the computer ---------------------------------------
+let localSave = normalizeLocalSave();
+
+function renderSaveHint() {
+  $("optAutoSave").checked = localSave.autoSave;
+  const what = localSave.transcriptFormats.length
+    ? `Video and transcript (${localSave.transcriptFormats.map(f => "." + f).join(", ")})`
+    : "Video";
+  $("saveHint").textContent = localSave.autoSave
+    ? `${what} go to Downloads/${localSave.folder} when you stop`
+    : "Off: recordings stay in Recording history only";
+}
+
+function renderSaveState(state) {
+  const el = $("saveText");
+  if (!state) {
+    el.hidden = true;
+    return;
+  }
+  el.hidden = false;
+  if (state.failed && !state.saved) {
+    el.textContent = `Could not save to Downloads/${state.folder}: ${state.error || "unknown error"}`;
+    el.className = "transcript-line warn";
+  } else if (state.failed) {
+    el.textContent = `Saved ${state.saved} file${state.saved === 1 ? "" : "s"} to Downloads/${state.folder}; ${state.failed} failed.`;
+    el.className = "transcript-line warn";
+  } else {
+    el.textContent = `Saved ${state.saved} file${state.saved === 1 ? "" : "s"} to Downloads/${state.folder}.`;
+    el.className = "transcript-line ok";
+  }
+}
+
+$("optAutoSave").addEventListener("change", async event => {
+  localSave = normalizeLocalSave({ ...localSave, autoSave: event.target.checked });
+  await chrome.storage.local.set({ localSave });
+  renderSaveHint();
+});
+
+chrome.storage.local.get("localSave").then(({ localSave: saved }) => {
+  localSave = normalizeLocalSave(saved);
+  renderSaveHint();
+});
+
 chrome.runtime.onMessage.addListener(message => {
   if (message?.target === "popup" && message.type === "RECORDER_STATUS") {
     applyRecorderState(message);
@@ -333,12 +381,26 @@ chrome.runtime.onMessage.addListener(message => {
   if (message?.type === "TRANSCRIPT_STATUS") {
     renderTranscript(message);
   }
+  if (message?.type === "LOCAL_SAVE_STATUS") {
+    renderSaveState(message);
+  }
 });
 
 // Restore controls when the popup is reopened while a recording is running.
 loadSavedOptions()
-  .then(() => chrome.storage.session.get(["recorderState", "transcriptState"]))
-  .then(({ recorderState, transcriptState }) => {
+  .then(() => chrome.storage.session.get(["recorderState", "transcriptState", "localSaveState"]))
+  .then(async ({ recorderState, transcriptState, localSaveState }) => {
+    // The hidden recorder can disappear (Chrome closed it or crashed) while the
+    // saved state still says "recording": check before showing Stop.
+    if (["recording", "paused"].includes(recorderState?.status)) {
+      const alive = await chrome.runtime.sendMessage({ target: "background", type: "RECORDER_ALIVE" }).catch(() => null);
+      if (alive && !alive.alive) {
+        await chrome.storage.session.remove("recorderState");
+        recorderState = null;
+        setNotice("The last recording ended unexpectedly. What was recorded is in Recording history.");
+      }
+    }
     if (recorderState) applyRecorderState(recorderState);
     renderTranscript(transcriptState || null);
+    if (recorderState?.status === "saved" && localSaveState?.recordingId === recorderState.recordingId) renderSaveState(localSaveState);
   });

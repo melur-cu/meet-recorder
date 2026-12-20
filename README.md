@@ -6,6 +6,8 @@
 A Manifest V3 Chrome extension that records the active **Google Meet** or **Microsoft Teams** (web) tab (rendered video + tab audio), optionally mixes in the user's microphone, captures a transcript from Meet's captions, stores recordings in IndexedDB, and can upload a selected recording to Google Drive.
 
 > 📖 **New here? Read the [User Guide](docs/USER_GUIDE.md)**: install in 2 minutes, record your first meeting, export transcripts, troubleshooting.
+>
+> 🛠️ **Developers:** see the [Developer Guide](docs/DEVELOPER.md) for architecture, message protocol, storage, testing and releases.
 
 ## Features
 
@@ -18,6 +20,7 @@ A Manifest V3 Chrome extension that records the active **Google Meet** or **Micr
 - Continues recording when the popup closes (capture runs in an offscreen document)
 - Stores media chunks in IndexedDB to avoid holding the entire meeting in memory
 - Recording history with playback, download, search and delete
+- Automatic save to a folder on the computer: when a recording stops, its video and transcripts (`.txt`, `.docx`, `.pdf`) are written to `Downloads/Meet Recorder` (folder and formats configurable; "Save all recordings to folder" copies older ones)
 - Transcript captured from Meet's or Teams' live captions (speaker names + timestamps), exported as `.txt`, Word `.docx` or `.pdf`
 - Optional Google Drive upload using the `drive.file` OAuth scope
 
@@ -70,6 +73,7 @@ meet-recorder/
 ├── background.js
 ├── README.md
 ├── docs/
+│   ├── DEVELOPER.md
 │   └── USER_GUIDE.md
 ├── content/
 │   └── captions.js
@@ -77,6 +81,9 @@ meet-recorder/
 │   ├── platforms.js
 │   ├── caption-merge.js
 │   ├── db.js
+│   ├── downloads.js
+│   ├── local-files.js
+│   ├── recording-files.js
 │   └── transcript-export.js
 ├── permission/
 │   ├── permission.html
@@ -138,6 +145,8 @@ Use Chrome 116 or newer. Reload the extension and the Meet tab, then retry. Insp
 Confirm that the OAuth client type is **Chrome Extension**, its application ID matches the current extension ID, the Drive API is enabled, the OAuth consent screen has the correct test user, and the manifest client ID is exact.
 
 ## Development notes
+
+Full details: [Developer Guide](docs/DEVELOPER.md).
 
 - `background.js` creates the offscreen document and forwards recorder commands.
 - `offscreen/offscreen.js` owns the MediaStreams and MediaRecorder.

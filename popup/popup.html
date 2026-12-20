@@ -67,6 +67,16 @@
       </label>
     </section>
 
+    <section class="toggles" aria-label="Where to save">
+      <div class="eyebrow">SAVE</div>
+      <label class="toggle">
+        <span class="toggle-text"><strong>Save to computer</strong><small id="saveHint">Video and transcript go to Downloads/Meet Recorder when you stop</small></span>
+        <input type="checkbox" id="optAutoSave" role="switch" checked>
+        <span class="switch" aria-hidden="true"></span>
+      </label>
+      <div id="saveText" class="transcript-line" role="status" hidden></div>
+    </section>
+
     <footer>
       <div class="footer-links">
         <button id="historyBtn" class="link-button">Open recording history ↗</button>

@@ -1,6 +1,6 @@
 # Meet Recorder — User Guide
 
-Meet Recorder is a Chrome extension that records your **Google Meet** and **Microsoft Teams** calls: video, the other participants' audio, and your own voice. It also captures a written transcript from the meeting's live captions. Recordings stay on your computer, and you can download them or upload them to Google Drive.
+Meet Recorder is a Chrome extension that records your **Google Meet** and **Microsoft Teams** calls: video, the other participants' audio, and your own voice. It also captures a written transcript from the meeting's live captions. Recordings stay on your computer, are saved into your Downloads folder automatically, and you can download them or upload them to Google Drive.
 
 **Contents**
 
@@ -184,6 +184,7 @@ Each recording shows its title, platform (Google Meet or Microsoft Teams), date,
 | Button | What it does |
 |---|---|
 | **Play** | Plays the recording in a new tab (allow pop-ups if asked) |
+| **Save to folder** | Saves the video and its transcripts together into your folder (see below) |
 | **Download** | Saves the video/audio file to your Downloads folder |
 | **Transcript .txt / .docx / .pdf** | Saves the transcript (see [section 6](#6-transcripts)) |
 | **Upload to Drive** | Copies the recording to your Google Drive (see [section 9](#9-upload-to-google-drive-optional)) |
@@ -191,7 +192,28 @@ Each recording shows its title, platform (Google Meet or Microsoft Teams), date,
 
 Use the **search box** to find meetings by title, and **Refresh** to update the list.
 
-> **Back up important recordings.** Recordings are stored inside Chrome. Clearing browsing data for extensions, removing the extension, or loading it from a different folder can delete them. **Download** anything you want to keep.
+### Save everything to a folder on your computer
+
+By default, when you press **Stop**, Meet Recorder saves the files into **Downloads/Meet Recorder**:
+
+```
+Downloads/Meet Recorder/
+  2026-12-18 09-05 Weekly sync.mp4
+  2026-12-18 09-05 Weekly sync transcript.txt
+  2026-12-18 09-05 Weekly sync transcript.docx
+  2026-12-18 09-05 Weekly sync transcript.pdf
+```
+
+The popup shows **Saved 4 files to Downloads/Meet Recorder** when it's done. Transcript files are only made if captions were captured.
+
+- **Turn it on or off:** use the **Save to computer** switch in the popup.
+- **Change the folder or formats:** go to **Recording history → Save to a folder on this computer**. Type a folder name (for example `Work/Meetings`), pick which transcript formats you want (.txt, .docx, .pdf), and click **Save settings**.
+- **Older recordings:** click **Save all recordings to folder** to copy every recording and its transcripts, or **Save to folder** next to one.
+- **Open the folder:** click **Open Downloads folder**.
+
+Chrome only lets extensions save inside your **Downloads** folder. To keep the files somewhere else, such as an external drive or a synced folder, change Chrome's download location in `chrome://settings/downloads`. If Chrome is set to **Ask where to save each file**, Meet Recorder still saves without asking.
+
+> **Back up important recordings.** Recordings are stored inside Chrome. Clearing browsing data for extensions, removing the extension, or loading it from a different folder can delete them. Keep **Save to computer** on (it is by default), or use **Save to folder** for anything you want to keep.
 
 ---
 
@@ -245,6 +267,9 @@ Very long recordings (several GB) may fail to upload. Download them and upload t
 | **My voice isn't in the recording** | Check the **Microphone** switch is on, and that you were **unmuted** in the meeting (with **Match meeting mute** on, muted moments are silent). Open **Microphone settings ↗**: does the level bar move when you speak? Is the right microphone selected? On a Mac, check **System Settings → Privacy & Security → Microphone → Google Chrome**. |
 | **Popup says "Can't see the meeting's mute button"** | Meet or Teams may have changed their page. Your voice is still recorded; switch **Microphone** off when you need privacy, and please [report it](https://github.com/melur-cu/meet-recorder/issues). |
 | **"Your microphone is blocked"** | In the **Microphone settings** tab, click the icon at the left of the address bar, set **Microphone** to **Allow**, reload that tab and click **Allow microphone**. |
+| **The recording stopped by itself** | It stops and saves automatically if the meeting tab is closed or reloaded, or if the computer runs out of disk space. The popup says which. Everything recorded up to then is kept. |
+| **A recording says "Recovered"** | Chrome closed or crashed while it was recording. The part recorded before that is kept and can be played, saved or uploaded; its length is approximate. |
+| **"A recording is already running in another tab"** | Only one meeting can be recorded at a time. Stop the other recording first. |
 | **Other people aren't in the recording** | Check **Meeting audio** is on, and that the meeting tab isn't muted (right-click the tab: is **Unmute site** shown?). |
 | **No transcript / "captions are off"** | Turn captions on (Meet: press **C**; Teams: **More (…) → Language and speech → Show live captions**) and check the **Transcript** switch is on. Only speech after captions were turned on is captured. |
 | **Transcript stays at 0 lines even with captions on** | Reload the meeting tab (rejoin the call), then start a new recording. If it still doesn't work, Google or Microsoft may have changed their page; please [open an issue](https://github.com/melur-cu/meet-recorder/issues) saying which platform. |

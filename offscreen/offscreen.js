@@ -1,4 +1,6 @@
 import { putRecording, putChunk, updateRecording } from "../lib/db.js";
+import { buildRecordingFiles } from "../lib/recording-files.js";
+import { normalizeLocalSave } from "../lib/local-files.js";
 
 let recorder = null;
 let tabStream = null;
@@ -15,6 +17,9 @@ let tabId = null;
 let platform = "";
 let microphoneIncluded = false;
 let micError = null;
+let localSave = normalizeLocalSave();
+// Why the recording was stopped automatically (shown to the user), if it was.
+let stopReason = "";
 
 function sendStatus(status, extra = {}) {
   const state = {
@@ -135,10 +140,12 @@ async function applyOptions(next = {}) {
   if (recorder) sendStatus(recorder.state === "paused" ? "paused" : "recording");
 }
 
-async function startRecording(streamId, tabTitle, tabUrl, sourceTabId, micDeviceId = "", format = "mp4", startOptions = {}, platformId = "") {
+async function startRecording(streamId, tabTitle, tabUrl, sourceTabId, micDeviceId = "", format = "mp4", startOptions = {}, platformId = "", saveSettings = {}) {
   if (recorder && recorder.state !== "inactive") {
     throw new Error("A recording is already active.");
   }
+  localSave = normalizeLocalSave(saveSettings);
+  stopReason = "";
   options = { ...DEFAULT_OPTIONS, ...startOptions };
   platform = platformId;
   meetingMuted = null;
@@ -161,6 +168,12 @@ async function startRecording(streamId, tabTitle, tabUrl, sourceTabId, micDevice
     tabGain = audioContext.createGain();
     tabGain.gain.value = options.meetingAudio ? 1 : 0;
     tabSource.connect(tabGain).connect(destination);
+  }
+
+  // The tab was closed, navigated away or capture was revoked: without this the
+  // recorder would keep going on the never-ending mixed audio track.
+  for (const track of tabStream.getTracks()) {
+    track.addEventListener("ended", () => autoStop("The meeting tab was closed or stopped sharing, so the recording was stopped and saved."));
   }
 
   microphoneIncluded = false;
@@ -211,7 +224,8 @@ async function startRecording(streamId, tabTitle, tabUrl, sourceTabId, micDevice
         putChunk(recordingId, index, event.data)
           .catch(error => {
             console.error("Could not store recording chunk", error);
-            sendStatus("storage_error", { error: error.message });
+            // Nothing more can be saved: stop cleanly and keep what was stored.
+            autoStop(`Recording stopped: the computer ran out of space for it (${error.name || error.message}). Everything up to this point was saved.`);
           })
       );
     }
@@ -236,7 +250,8 @@ async function startRecording(streamId, tabTitle, tabUrl, sourceTabId, micDevice
         microphoneIncluded,
         status: "saved"
       });
-      sendStatus("saved", { durationMs, chunkCount: chunkIndex });
+      sendStatus("saved", { durationMs, chunkCount: chunkIndex, warning: stopReason });
+      if (localSave.autoSave) saveToFolder(recordingId, localSave);
     } catch (error) {
       sendStatus("error", { error: error.message || String(error) });
     } finally {
@@ -246,6 +261,47 @@ async function startRecording(streamId, tabTitle, tabUrl, sourceTabId, micDevice
 
   recorder.start(2000);
   sendStatus("recording");
+}
+
+// Give the meeting tab a moment to send its last caption lines after Stop.
+const TRANSCRIPT_SETTLE_MS = 3000;
+
+async function saveToFolder(id, settings) {
+  const urls = [];
+  try {
+    await new Promise(resolve => setTimeout(resolve, TRANSCRIPT_SETTLE_MS));
+    const { files } = await buildRecordingFiles(id, settings);
+    const items = files.map(file => {
+      const url = URL.createObjectURL(file.blob);
+      urls.push(url);
+      return { kind: file.kind, filename: file.filename, url };
+    });
+    await chrome.runtime.sendMessage({
+      target: "background",
+      type: "SAVE_TO_DOWNLOADS",
+      recordingId: id,
+      folder: settings.folder,
+      files: items
+    });
+  } catch (error) {
+    console.error("Could not save recording to folder", error);
+    chrome.runtime.sendMessage({
+      type: "LOCAL_SAVE_STATUS",
+      recordingId: id,
+      folder: settings.folder,
+      saved: 0,
+      failed: 1,
+      error: error.message || String(error)
+    }).catch(() => {});
+  } finally {
+    urls.forEach(url => URL.revokeObjectURL(url));
+  }
+}
+
+function autoStop(reason) {
+  if (!recorder || recorder.state === "inactive" || stopReason) return;
+  stopReason = reason;
+  stopRecording();
 }
 
 function pauseRecording() {
@@ -301,7 +357,7 @@ chrome.runtime.onMessage.addListener((message) => {
   if (message?.target !== "offscreen") return;
 
   if (message.type === "START_RECORDING") {
-    startRecording(message.streamId, message.tabTitle, message.tabUrl, message.tabId, message.micDeviceId || "", message.format || "mp4", message.options || {}, message.platform || "")
+    startRecording(message.streamId, message.tabTitle, message.tabUrl, message.tabId, message.micDeviceId || "", message.format || "mp4", message.options || {}, message.platform || "", message.localSave || {})
       .catch(error => {
         console.error(error);
         sendStatus("error", { error: error.message || String(error) });

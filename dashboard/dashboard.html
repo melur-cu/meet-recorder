@@ -13,15 +13,36 @@
   </header>
   <main>
     <section class="intro">
-      <div><h1>Recording history</h1><p>Play or download local recordings and their caption transcripts (.txt or Word). Upload selected recordings to Google Drive.</p></div>
+      <div><h1>Recording history</h1><p>Play local recordings, save them with their caption transcripts (.txt, Word or PDF) to a folder, Upload selected recordings to Google Drive.</p></div>
       <div class="storage-note">Local storage uses this Chrome profile. Keep enough disk space available.</div>
+    </section>
+
+    <section class="settings panel">
+      <div><h2>Save to a folder on this computer</h2><p id="localStatus">Each recording's video and transcript are saved into a folder inside your Downloads folder.</p></div>
+      <div class="drive-controls">
+        <label class="folder-input">Downloads /
+          <input id="localFolder" type="text" placeholder="Meet Recorder" aria-label="Folder inside Downloads">
+        </label>
+        <label class="check"><input type="checkbox" id="fmtTxt"> .txt</label>
+        <label class="check"><input type="checkbox" id="fmtDocx"> .docx</label>
+        <label class="check"><input type="checkbox" id="fmtPdf"> .pdf</label>
+      </div>
+      <div class="drive-controls">
+        <label class="check"><input type="checkbox" id="localAutoSave"> Save automatically when a recording stops</label>
+      </div>
+      <div class="drive-controls">
+        <button id="saveLocalBtn" class="secondary">Save settings</button>
+        <button id="saveAllBtn" class="primary">Save all recordings to folder</button>
+        <button id="openFolderBtn" class="secondary">Open Downloads folder</button>
+      </div>
+      <small>Chrome lets extensions save only inside the Downloads folder. To use another location, change Chrome's download location in Settings → Downloads.</small>
     </section>
 
     <section class="settings panel">
       <div><h2>Google Drive connection</h2><p id="driveStatus">Drive upload requires OAuth setup by the extension owner.</p></div>
       <div class="drive-controls">
         <input id="folderId" type="text" placeholder="Optional Google Drive folder ID">
-        <button id="saveSettingsBtn" class="secondary">Save folder</button>
+        <button id="saveSettingsBtn" class="secondary">Save Drive folder</button>
         <button id="connectDriveBtn" class="primary">Connect Drive</button>
       </div>
       <small>Only files created by this extension are requested through the Drive <code>drive.file</code> scope.</small>

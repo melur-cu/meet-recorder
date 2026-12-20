@@ -1,6 +1,44 @@
-import { getAllRecordings, getRecording, updateRecording, putTranscriptEntries } from "./lib/db.js";
+import { getAllRecordings, getRecording, updateRecording, putTranscriptEntries, countChunks } from "./lib/db.js";
+import { downloadFiles } from "./lib/downloads.js";
+import { normalizeLocalSave } from "./lib/local-files.js";
 
 const OFFSCREEN_URL = "offscreen/offscreen.html";
+
+async function offscreenAlive() {
+  const contexts = await chrome.runtime.getContexts({
+    contextTypes: ["OFFSCREEN_DOCUMENT"],
+    documentUrls: [chrome.runtime.getURL(OFFSCREEN_URL)]
+  });
+  return contexts.length > 0;
+}
+
+async function recordingInProgress() {
+  const { recorderState } = await chrome.storage.session.get("recorderState");
+  return ["recording", "paused", "starting"].includes(recorderState?.status) && (await offscreenAlive());
+}
+
+// Only the extension's own pages (popup, history, offscreen) may control the
+// recorder; content scripts in meeting pages may only report captions/mute.
+function fromExtensionPage(sender) {
+  return sender?.id === chrome.runtime.id && (sender.url || "").startsWith(chrome.runtime.getURL(""));
+}
+
+// After Chrome was closed or crashed (or the extension was reloaded) mid-way,
+// recordings are left marked "recording". Their stored chunks are still
+// playable: mark them recovered so they show up and can be saved.
+async function recoverInterruptedRecordings() {
+  if (await offscreenAlive()) return;
+  const items = await getAllRecordings();
+  for (const item of items.filter(r => r.status === "recording")) {
+    const chunkCount = await countChunks(item.id);
+    await updateRecording(item.id, {
+      status: chunkCount ? "recovered" : "failed",
+      chunkCount,
+      durationMs: item.durationMs || chunkCount * 2000,
+      endedAt: item.endedAt || item.startedAt + chunkCount * 2000
+    });
+  }
+}
 
 async function ensureOffscreenDocument() {
   const url = chrome.runtime.getURL(OFFSCREEN_URL);
@@ -63,17 +101,35 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return;
   }
 
+  // Failure report from the offscreen recorder's automatic folder save.
+  if (message?.type === "LOCAL_SAVE_STATUS") {
+    const { type, ...state } = message;
+    chrome.storage.session.set({ localSaveState: { ...state, updatedAt: Date.now() } }).catch(() => {});
+    return;
+  }
+
   if (message?.type === "TRANSCRIPT_STATUS") {
     const { type, ...state } = message;
     chrome.storage.session.set({ transcriptState: state }).catch(() => {});
     return;
   }
 
+  if (message?.target === "background" && !fromExtensionPage(sender)) return;
+
+  if (message?.target === "background" && message.type === "RECORDER_ALIVE") {
+    offscreenAlive().then(alive => sendResponse({ alive }));
+    return true;
+  }
+
   if (message?.target === "background" && message.type === "START_WITH_STREAM_ID") {
     (async () => {
       try {
+        if (await recordingInProgress()) {
+          throw new Error("A recording is already running in another tab. Stop it first.");
+        }
         await ensureOffscreenDocument();
-        await chrome.storage.session.remove("transcriptState");
+        await chrome.storage.session.remove(["transcriptState", "localSaveState"]);
+        const { localSave } = await chrome.storage.local.get("localSave");
         chrome.runtime.sendMessage({
           target: "offscreen",
           type: "START_RECORDING",
@@ -84,13 +140,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           tabId: message.tabId || null,
           micDeviceId: message.micDeviceId || "",
           format: message.format || "mp4",
-          options: message.options || {}
+          options: message.options || {},
+          localSave: normalizeLocalSave(localSave)
         });
         sendResponse({ ok: true });
       } catch (error) {
         sendResponse({ ok: false, error: error.message || String(error) });
       }
     })();
+    return true;
+  }
+
+  // The offscreen recorder finished a recording and wants its files saved into
+  // the Downloads folder (offscreen documents cannot use chrome.downloads).
+  if (message?.target === "background" && message.type === "SAVE_TO_DOWNLOADS") {
+    saveRecordingFiles(message).then(sendResponse);
     return true;
   }
 
@@ -129,7 +193,40 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 });
 
-chrome.runtime.onInstalled.addListener(() => {
+async function saveRecordingFiles({ recordingId, folder, files }) {
+  const results = await downloadFiles(files);
+  const saved = results.filter(r => r.ok);
+  const failed = results.filter(r => !r.ok);
+  const state = {
+    recordingId,
+    folder,
+    saved: saved.length,
+    failed: failed.length,
+    mediaSaved: saved.some(r => r.kind === "media"),
+    transcriptSaved: saved.filter(r => r.kind !== "media").map(r => r.kind),
+    error: failed.length ? failed.map(r => `${r.filename}: ${r.error}`).join("; ") : "",
+    updatedAt: Date.now()
+  };
+  if (saved.length) {
+    await updateRecording(recordingId, {
+      savedToFolderAt: Date.now(),
+      localFolder: folder,
+      localFiles: saved.map(r => r.filename)
+    }).catch(() => {});
+  }
+  await chrome.storage.session.set({ localSaveState: state }).catch(() => {});
+  chrome.runtime.sendMessage({ type: "LOCAL_SAVE_STATUS", ...state }).catch(() => {});
+  return { ok: !failed.length, ...state };
+}
+
+chrome.runtime.onStartup.addListener(() => {
+  recoverInterruptedRecordings().catch(error => console.error("Recovery failed", error));
+});
+
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  recoverInterruptedRecordings().catch(error => console.error("Recovery failed", error));
+  // Only on first install: an update must not wipe the saved Drive folder.
+  if (reason !== "install") return;
   chrome.storage.local.set({
     meetRecorderSettings: {
       microphoneEnabled: true,
